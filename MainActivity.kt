@@ -23,6 +23,10 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.MotionEvent
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 class Contact(val name: String, val number: String)
 private class Glyph(val kind: String, val c: Int) : Drawable() {
@@ -164,9 +168,28 @@ searchB.visibility = contactsView.visibility
 if (dial) { search.setText(""); search.visibility = View.GONE }
 val v = if (dial) dialerView else contactsView
 v.alpha = 0f
-v.animate().alpha(1f).setDuration(220).start()
+v.translationX = if (dial) -dp(48).toFloat() else dp(48).toFloat()
+v.animate().alpha(1f).translationX(0f).setDuration(240).start()
 tabDial.setTextColor(if (dial) lime() else muted())
 tabCont.setTextColor(if (dial) muted() else lime())
+}
+private var dx0 = 0f
+private var dy0 = 0f
+private fun hideSearch() {
+val im = getSystemService(InputMethodManager::class.java)
+im.hideSoftInputFromWindow(search.windowToken, 0)
+search.clearFocus(); search.visibility = View.GONE
+}
+override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+if (ev.action == MotionEvent.ACTION_DOWN) { dx0 = ev.x; dy0 = ev.y }
+if (ev.action == MotionEvent.ACTION_UP) {
+val dx = ev.x - dx0; val dy = ev.y - dy0
+if (Math.abs(dx) > dp(90) && Math.abs(dx) > Math.abs(dy) * 2) {
+val toDial = dx > 0
+if (toDial != (dialerView.visibility == View.VISIBLE)) showTab(toDial)
+}
+}
+return super.dispatchTouchEvent(ev)
 }
 override fun onCreate(b: Bundle?) {
 super.onCreate(b)
@@ -192,6 +215,10 @@ dialerView.addView(numT, LinearLayout.LayoutParams(-1, dp(90))); dialerView.addV
 search = EditText(this).apply {
 hint = "Cerca nome o numero"; setHintTextColor(muted()); setTextColor(testo())
 textSize = 16f; isSingleLine = true; background = pill(surface())
+imeOptions = EditorInfo.IME_ACTION_SEARCH
+setOnEditorActionListener { _, id, e ->
+if (id == EditorInfo.IME_ACTION_SEARCH || id == EditorInfo.IME_ACTION_DONE || (e != null && e.keyCode == KeyEvent.KEYCODE_ENTER)) { hideSearch(); true } else false
+}
 setPadding(dp(20), dp(12), dp(20), dp(12))
 addTextChangedListener(object : TextWatcher {
 override fun afterTextChanged(s: Editable?) { filter(s.toString()) }
@@ -341,8 +368,11 @@ if (checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PE
 toast("Consenti l'accesso ai contatti e riprova"); askPerms(); return
 }
 photo = null
-val dlg = Dialog(this, if (dark()) android.R.style.Theme_DeviceDefault_NoActionBar
-else android.R.style.Theme_DeviceDefault_Light_NoActionBar)
+var closeIt: () -> Unit = { }
+val dlg = object : Dialog(this, if (dark()) android.R.style.Theme_DeviceDefault_NoActionBar
+else android.R.style.Theme_DeviceDefault_Light_NoActionBar) {
+override fun onBackPressed() { closeIt() }
+}
 val page = LinearLayout(this).apply {
 orientation = LinearLayout.VERTICAL; fitsSystemWindows = true
 setBackgroundColor(bg()); setPadding(dp(28), dp(36), dp(28), dp(24))
@@ -399,7 +429,7 @@ chosen = list[i]; dest.text = chosen.first + "  ▾"
 row("Salva in", dest)
 page.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 val ok = TextView(this).apply {
-text = "Salva    ˄"; textSize = 20f; setTextColor(Color.BLACK); gravity = Gravity.CENTER
+text = "Salva"; textSize = 20f; setTextColor(Color.BLACK); gravity = Gravity.CENTER
 background = pill(lime())
 setOnClickListener {
 val f = first.text.toString().trim()
@@ -408,14 +438,9 @@ val n = num.text.toString().trim()
 if ((f + l).isEmpty() || n.isEmpty()) toast("Inserisci nome e numero")
 else if (save(f, l, n, chosen.second, chosen.third)) {
 toast(if (chosen.third != null && photo != null) "Salvato sulla SIM (senza foto)" else "Contatto salvato")
-dlg.dismiss(); loadContacts()
+closeIt(); loadContacts()
 } else toast("Impossibile salvare qui")
 }
 }
 page.addView(ok, LinearLayout.LayoutParams(dp(160), dp(52)).apply { gravity = Gravity.END })
-dlg.setContentView(page)
-dlg.window?.apply { setLayout(-1, -1); statusBarColor = bg(); navigationBarColor = bg() }
-dlg.show()
-}
-}
-
+dlg.setContentV
