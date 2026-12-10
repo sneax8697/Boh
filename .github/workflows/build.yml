@@ -16,6 +16,9 @@ jobs:
       - name: Aggiungi schermata chiamata
         run: python3 patch.py
 
+      - name: Copia Contacts.kt
+        run: cp Contacts.kt "$(dirname "$(find SimpleDialer -name MainActivity.kt | head -n 1)")/"
+
       - name: Correggi settings.gradle.kts
         working-directory: SimpleDialer
         run: |
