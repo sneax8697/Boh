@@ -1,0 +1,46 @@
+import re, glob, os
+
+root = "SimpleDialer/app"
+main_kt = glob.glob(root + "/src/main/**/MainActivity.kt", recursive=True)[0]
+src = open(main_kt).read()
+pkg = re.search(r'^package\s+([\w.]+)', src, re.M).group(1)
+
+# 1) copia InCall.kt con il package giusto
+code = open("InCall.kt").read()
+code = re.sub(r'^package .*$', 'package ' + pkg, code, count=1, flags=re.M)
+open(os.path.join(os.path.dirname(main_kt), "InCall.kt"), "w").write(code)
+
+# 2) MainActivity: chiede il ruolo di app Telefono
+if "requestDialerRole" not in src:
+    src = re.sub(r'(super\.onCreate\([^)]*\)[^\n]*\n)',
+                 r'\1        requestDialerRole()\n', src, count=1)
+    open(main_kt, "w").write(src)
+
+# 3) Manifest
+mp = root + "/src/main/AndroidManifest.xml"
+m = open(mp).read()
+if "MyInCallService" not in m:
+    comp = f'''
+    <service android:name="{pkg}.MyInCallService"
+        android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">
+        <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true"/>
+        <intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>
+    </service>
+    <activity android:name="{pkg}.InCallActivity" android:exported="true" android:launchMode="singleTask"/>
+'''
+    m = m.replace("</application>", comp + "</application>")
+    i = m.find("MainActivity")
+    j = m.find("</activity>", i)
+    dial = '''<intent-filter>
+                <action android:name="android.intent.action.DIAL"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="tel"/>
+            </intent-filter>
+        '''
+    m = m[:j] + dial + m[j:]
+    for p in ["CALL_PHONE", "READ_PHONE_STATE"]:
+        if p not in m:
+            m = re.sub(r'(<manifest[^>]*>)',
+                       r'\1\n    <uses-permission android:name="android.permission.' + p + '"/>', m, count=1)
+    open(mp, "w").write(m)
+print("Patch OK, package:", pkg)
