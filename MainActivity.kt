@@ -162,6 +162,15 @@ class MainActivity : Activity() {
         tabCont.setTextColor(if (dial) 0x99FFFFFF.toInt() else 0xFF8AF0D6.toInt())
     }
 
+    private fun requestDialerRole() {
+        try {
+            val rm = getSystemService(RoleManager::class.java)
+            if (rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
+                startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), 1)
+            } else askPerms()
+        } catch (e: Exception) { askPerms() }
+    }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         actionBar?.hide()
