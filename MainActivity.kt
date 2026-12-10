@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -38,6 +39,7 @@ class MainActivity : Activity() {
 
     fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     fun toast(t: String) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show() }
+    private fun testo() = if (dark()) Color.WHITE else Color.BLACK
 
     private fun press(i: Int, key: String) {
         number += key; numT.text = number
@@ -53,7 +55,7 @@ class MainActivity : Activity() {
             for (c in 0 until 3) {
                 val i = r * 3 + c
                 val b = TextView(this).apply {
-                    text = keys[i]; textSize = 28f; gravity = Gravity.CENTER; setTextColor(lime())
+                    text = keys[i]; textSize = 28f; gravity = Gravity.CENTER; setTextColor(testo())
                     background = circle(surface())
                     layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply { setMargins(dp(14), dp(6), dp(14), dp(6)) }
                     setOnClickListener { press(tones[i], keys[i]) }
@@ -69,11 +71,11 @@ class MainActivity : Activity() {
     private fun newRow(): LinearLayout {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), dp(12), dp(8)) }
         val av = TextView(this).apply {
-            textSize = 19f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(lime())
+            textSize = 19f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(testo())
             background = circle(surface())
         }
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        info.addView(TextView(this).apply { textSize = 17f; setTextColor(lime()); maxLines = 1 })
+        info.addView(TextView(this).apply { textSize = 17f; setTextColor(testo()); maxLines = 1 })
         info.addView(TextView(this).apply { textSize = 13f; setTextColor(muted()); maxLines = 1 })
         val ph = iconView("phone", lime(), 12).apply { isFocusable = false }
         row.addView(av, LinearLayout.LayoutParams(dp(46), dp(46)))
@@ -155,11 +157,11 @@ class MainActivity : Activity() {
         }
         val frame = FrameLayout(this)
 
-        numT = TextView(this).apply { textSize = 34f; setTextColor(lime()); gravity = Gravity.CENTER; maxLines = 1 }
+        numT = TextView(this).apply { textSize = 34f; setTextColor(testo()); gravity = Gravity.CENTER; maxLines = 1 }
         val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        val add = iconView("addUser", lime(), 22).apply { setOnClickListener { showAddDialog(number) } }
+        val add = iconView("addUser", testo(), 22).apply { setOnClickListener { showAddDialog(number) } }
         val go = iconView("phone", bg(), 22).apply { background = circle(lime()); setOnClickListener { call(number) } }
-        val del = iconView("back", lime(), 22).apply {
+        val del = iconView("back", testo(), 22).apply {
             setOnClickListener { number = number.dropLast(1); numT.text = number }
             setOnLongClickListener { number = ""; numT.text = number; true }
         }
@@ -169,7 +171,7 @@ class MainActivity : Activity() {
         dialerView.addView(numT, LinearLayout.LayoutParams(-1, dp(90))); dialerView.addView(keypad()); dialerView.addView(bottom)
 
         search = EditText(this).apply {
-            hint = "Cerca nome o numero"; setHintTextColor(muted()); setTextColor(lime())
+            hint = "Cerca nome o numero"; setHintTextColor(muted()); setTextColor(testo())
             textSize = 16f; isSingleLine = true; background = pill(surface())
             setPadding(dp(20), dp(12), dp(20), dp(12))
             addTextChangedListener(object : TextWatcher {
