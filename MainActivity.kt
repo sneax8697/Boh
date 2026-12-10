@@ -253,7 +253,7 @@ return row
 }
 val list = ListView(this).apply {
 divider = null; isFastScrollEnabled = true; this.adapter = this@MainActivity.adapter
-setOnItemClickListener { _, _, i, _ -> showCard(shown[i]) }
+setOnItemClickListener { _, _, i, _ -> openCard(shown[i]) }
 }
 contactsView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 contactsView.addView(search, LP(-1, -2).apply { setMargins(dp(16), dp(16), dp(16), dp(8)) })
@@ -357,4 +357,3 @@ true
 }
 } catch (e: Exception) { false }
 }
-
