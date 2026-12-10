@@ -171,30 +171,16 @@ fab.visibility = contactsView.visibility
 headT.text = if (dial) "Telefono" else "Contatti"
 searchB.visibility = contactsView.visibility
 if (dial) { search.setText(""); search.visibility = View.GONE }
-val v = if (dial) dialerView else contactsView
-v.alpha = 0f
-v.translationX = if (dial) -dp(48).toFloat() else dp(48).toFloat()
-v.animate().alpha(1f).translationX(0f).setDuration(240).start()
 tabDial.setTextColor(if (dial) lime() else muted())
 tabCont.setTextColor(if (dial) muted() else lime())
 }
-var dx0 = 0f
-var dy0 = 0f
 fun hideSearch() {
 val im = getSystemService(InputMethodManager::class.java)
 im.hideSoftInputFromWindow(search.windowToken, 0)
 search.clearFocus(); search.visibility = View.GONE
 }
-override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-if (ev.action == MotionEvent.ACTION_DOWN) { dx0 = ev.x; dy0 = ev.y }
-if (ev.action == MotionEvent.ACTION_UP) {
-val dx = ev.x - dx0; val dy = ev.y - dy0
-if (Math.abs(dx) > dp(90) && Math.abs(dx) > Math.abs(dy) * 2) {
-val toDial = dx > 0
-if (toDial != (dialerView.visibility == View.VISIBLE)) showTab(toDial)
-}
-}
-return super.dispatchTouchEvent(ev)
+override fun onBackPressed() {
+if (search.visibility == View.VISIBLE) { search.setText(""); hideSearch() } else super.onBackPressed()
 }
 override fun onCreate(b: Bundle?) {
 super.onCreate(b)
@@ -450,16 +436,15 @@ closeIt(); loadContacts()
 page.addView(ok, LP(dp(160), dp(52)).apply { gravity = Gravity.END })
 dlg.setContentView(page)
 dlg.window?.apply { setLayout(-1, -1); statusBarColor = bg(); navigationBarColor = bg()
-setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)) }
+setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+setWindowAnimations(android.R.style.Animation_Activity) }
 closeIt = {
 getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(page.windowToken, 0)
-page.animate().alpha(0f).translationY(dp(56).toFloat()).setDuration(200)
-.withEndAction { dlg.dismiss() }.start()
+dlg.dismiss()
 }
-page.alpha = 0f; page.translationY = dp(56).toFloat()
 dlg.show()
-page.animate().alpha(1f).translationY(0f).setDuration(280).start()
 }
 }
+
 
 
