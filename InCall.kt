@@ -6,6 +6,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -38,12 +42,52 @@ object CallManager {
 }
 
 class MyInCallService : InCallService() {
+    private var ringtone: Ringtone? = null
+
+    private val ringCb = object : Call.Callback() {
+        override fun onStateChanged(c: Call, s: Int) { if (s != Call.STATE_RINGING) stopRing() }
+    }
+
+    private fun startRing() {
+        try {
+            val am = getSystemService(AudioManager::class.java)
+            if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+            stopRing()
+            val r = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                ?: return
+            r.audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            if (android.os.Build.VERSION.SDK_INT >= 28) r.isLooping = true
+            r.play()
+            ringtone = r
+        } catch (e: Exception) { }
+    }
+
+    private fun stopRing() {
+        try { ringtone?.stop() } catch (e: Exception) { }
+        ringtone = null
+    }
+
     override fun onCreate() { super.onCreate(); CallManager.service = this }
+
     override fun onCallAdded(call: Call) {
         CallManager.set(call)
+        if (call.state == Call.STATE_RINGING) {
+            call.registerCallback(ringCb)
+            startRing()
+        }
         startActivity(Intent(this, InCallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
-    override fun onCallRemoved(call: Call) { CallManager.set(null) }
+
+    override fun onCallRemoved(call: Call) {
+        call.unregisterCallback(ringCb)
+        stopRing()
+        CallManager.set(null)
+    }
+
+    override fun onDestroy() { stopRing(); super.onDestroy() }
 }
 
 class InCallActivity : Activity() {
