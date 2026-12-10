@@ -10,7 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.telecom.TelecomManager
 import android.text.Editable
 import android.text.TextWatcher
@@ -121,9 +121,8 @@ class MainActivity : Activity() {
             val list = ArrayList<Contact>()
             val seen = HashSet<String>()
             try {
-                val P = ContactsContract.CommonDataKinds.Phone
-                contentResolver.query(P.CONTENT_URI, arrayOf(P.DISPLAY_NAME, P.NUMBER), null, null,
-                    P.DISPLAY_NAME + " COLLATE NOCASE ASC")?.use { c ->
+                contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null,
+                    Phone.DISPLAY_NAME + " COLLATE NOCASE ASC")?.use { c ->
                     while (c.moveToNext()) {
                         val n = c.getString(0) ?: continue
                         val num = c.getString(1) ?: continue
