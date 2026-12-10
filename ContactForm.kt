@@ -18,7 +18,7 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
-fun MainActivity.avatar(bm: Bitmap?) = ImageView(this).apply {
+fun MainActivity.cfAvatar(bm: Bitmap?) = ImageView(this).apply {
 background = Glyph("user", 0); scaleType = ImageView.ScaleType.CENTER_CROP
 outlineProvider = object : android.view.ViewOutlineProvider() {
 override fun getOutline(v: View, o: Outline) { o.setOval(0, 0, v.width, v.height) }
@@ -26,11 +26,11 @@ override fun getOutline(v: View, o: Outline) { o.setOval(0, 0, v.width, v.height
 clipToOutline = true
 if (bm != null) setImageBitmap(bm)
 }
-fun MainActivity.contactPhoto(id: Long): Bitmap? = try {
+fun MainActivity.cfPhoto(id: Long): Bitmap? = try {
 ContactsContract.Contacts.openContactPhotoInputStream(contentResolver,
 Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, id.toString()), true)?.use { BitmapFactory.decodeStream(it) }
 } catch (e: Exception) { null }
-fun MainActivity.showPage(page: View): () -> Unit {
+fun MainActivity.cfPage(page: View): () -> Unit {
 var closing = false
 var close: () -> Unit = { }
 val dlg = object : Dialog(this, if (dark()) android.R.style.Theme_DeviceDefault_NoActionBar
@@ -53,7 +53,7 @@ dlg.show()
 page.animate().alpha(1f).translationY(0f).setDuration(300).setInterpolator(DecelerateInterpolator(2f)).start()
 return close
 }
-fun MainActivity.showCard(c: Contact) {
+fun MainActivity.openCard(c: Contact) {
 var close: () -> Unit = { }
 val page = LinearLayout(this).apply {
 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; fitsSystemWindows = true
@@ -64,9 +64,9 @@ top.addView(TextView(this).apply { text = "←"; textSize = 28f; setTextColor(te
 setOnClickListener { close() } }, LP(dp(48), dp(48)))
 top.addView(View(this), LP(0, 1, 1f))
 top.addView(TextView(this).apply { text = "Modifica"; textSize = 18f; setTextColor(lime())
-setPadding(dp(16), dp(12), dp(16), dp(12)); setOnClickListener { form(c, "") { close() } } })
+setPadding(dp(16), dp(12), dp(16), dp(12)); setOnClickListener { cfForm(c, "") { close() } } })
 page.addView(top, LP(-1, -2))
-page.addView(avatar(contactPhoto(c.id)), LP(dp(160), dp(160)).apply { topMargin = dp(32); bottomMargin = dp(24) })
+page.addView(cfAvatar(cfPhoto(c.id)), LP(dp(160), dp(160)).apply { topMargin = dp(32); bottomMargin = dp(24) })
 page.addView(TextView(this).apply { text = c.name; textSize = 30f; typeface = Typeface.DEFAULT_BOLD
 setTextColor(testo()); gravity = Gravity.CENTER })
 page.addView(TextView(this).apply { text = c.number; textSize = 18f; setTextColor(muted()); gravity = Gravity.CENTER
@@ -74,9 +74,9 @@ setPadding(0, dp(8), 0, 0) })
 page.addView(View(this), LP(1, 0, 1f))
 page.addView(TextView(this).apply { text = "Chiama"; textSize = 20f; setTextColor(Color.BLACK)
 gravity = Gravity.CENTER; background = pill(lime()); setOnClickListener { call(c.number) } }, LP(-1, dp(56)))
-close = showPage(page)
+close = cfPage(page)
 }
-fun MainActivity.names(c: Contact): Pair<String, String> {
+fun MainActivity.cfNames(c: Contact): Pair<String, String> {
 try {
 contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(SN.GIVEN_NAME, SN.FAMILY_NAME),
 "contact_id=? AND mimetype=?", arrayOf(c.id.toString(), SN.CONTENT_ITEM_TYPE), null)?.use {
@@ -88,7 +88,7 @@ if ((f + l).isNotEmpty()) return Pair(f, l)
 } catch (e: Exception) { }
 return Pair(c.name, "")
 }
-fun MainActivity.update(c: Contact, first: String, last: String, num: String): Boolean = try {
+fun MainActivity.cfUpdate(c: Contact, first: String, last: String, num: String): Boolean = try {
 var raw = -1L
 contentResolver.query(ContactsContract.RawContacts.CONTENT_URI, arrayOf("_id"), "contact_id=? AND deleted=0",
 arrayOf(c.id.toString()), null)?.use { if (it.moveToFirst()) raw = it.getLong(0) }
@@ -110,8 +110,8 @@ contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
 true
 }
 } catch (e: Exception) { false }
-fun MainActivity.newContact(prefill: String = "") { form(null, prefill) }
-fun MainActivity.form(c: Contact?, prefill: String, onDone: () -> Unit = { }) {
+fun MainActivity.newContact(prefill: String = "") { cfForm(null, prefill) }
+fun MainActivity.cfForm(c: Contact?, prefill: String, onDone: () -> Unit = { }) {
 if (checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
 toast("Consenti l'accesso ai contatti e riprova"); askPerms(); return
 }
@@ -127,7 +127,7 @@ text = if (c == null) "Nuovo Contatto" else "Modifica contatto"; textSize = 32f;
 val pick = FrameLayout(this).apply {
 setOnClickListener { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 3) }
 }
-val pic = avatar(if (c != null) contactPhoto(c.id) else null)
+val pic = cfAvatar(if (c != null) cfPhoto(c.id) else null)
 photoView = pic
 pick.addView(pic, FP(dp(140), dp(140)))
 pick.addView(iconView("plus", Color.BLACK, 8).apply { background = circle(lime()) },
@@ -145,7 +145,7 @@ inputType = type; setTextColor(testo())
 backgroundTintList = android.content.res.ColorStateList.valueOf(testo())
 }
 val words = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-val nm = if (c != null) names(c) else Pair("", "")
+val nm = if (c != null) cfNames(c) else Pair("", "")
 val first = field(words).apply { setText(nm.first) }
 val last = field(words).apply { setText(nm.second) }
 val num = field(InputType.TYPE_CLASS_PHONE).apply { setText(c?.number ?: prefill) }
@@ -176,7 +176,7 @@ val l = last.text.toString().trim()
 val n = num.text.toString().trim()
 if ((f + l).isEmpty() || n.isEmpty()) toast("Inserisci nome e numero")
 else if (c != null) {
-if (update(c, f, l, n)) { toast("Contatto aggiornato"); closeIt(); loadContacts(); onDone() }
+if (cfUpdate(c, f, l, n)) { toast("Contatto aggiornato"); closeIt(); loadContacts(); onDone() }
 else toast("Impossibile modificare questo contatto")
 } else if (save(f, l, n, chosen.second, chosen.third)) {
 toast(if (chosen.third != null && photo != null) "Salvato sulla SIM (senza foto)" else "Contatto salvato")
@@ -185,5 +185,5 @@ closeIt(); loadContacts()
 }
 }
 page.addView(ok, LP(dp(160), dp(52)).apply { gravity = Gravity.END })
-closeIt = showPage(page)
+closeIt = cfPage(page)
 }
