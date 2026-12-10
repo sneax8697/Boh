@@ -58,5 +58,9 @@ for p in ["CALL_PHONE", "READ_PHONE_STATE", "READ_CONTACTS", "WRITE_CONTACTS", "
     if "android.permission." + p + '"' not in m:
         m = re.sub(r'(<manifest[^>]*>)',
                    r'\1\n    <uses-permission android:name="android.permission.' + p + '"/>', m, count=1)
+# 5) Nome dell'app
+m = re.sub(r'android:label="[^"]*"', 'android:label="Telefono"', m)
+if 'android:label=' not in m:
+    m = m.replace('<application', '<application android:label="Telefono"', 1)
 open(mp, "w").write(m)
 print("Patch OK, package:", pkg)
