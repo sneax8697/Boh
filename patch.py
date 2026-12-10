@@ -33,6 +33,7 @@ if "MyInCallService" not in m:
     <service android:name="{pkg}.MyInCallService"
         android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">
         <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true"/>
+        <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="true"/>
         <intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>
     </service>
     <activity android:name="{pkg}.InCallActivity" android:exported="true" android:launchMode="singleTask"/>
@@ -51,9 +52,11 @@ if "MyInCallService" not in m:
             </intent-filter>
         '''
     m = m[:j] + dial + m[j:]
-    for p in ["CALL_PHONE", "READ_PHONE_STATE", "READ_CONTACTS", "VIBRATE"]:
-        if "android.permission." + p + '"' not in m:
-            m = re.sub(r'(<manifest[^>]*>)',
-                       r'\1\n    <uses-permission android:name="android.permission.' + p + '"/>', m, count=1)
-    open(mp, "w").write(m)
+
+# 4) Permessi (aggiunti solo se mancano)
+for p in ["CALL_PHONE", "READ_PHONE_STATE", "READ_CONTACTS", "WRITE_CONTACTS", "VIBRATE", "WAKE_LOCK"]:
+    if "android.permission." + p + '"' not in m:
+        m = re.sub(r'(<manifest[^>]*>)',
+                   r'\1\n    <uses-permission android:name="android.permission.' + p + '"/>', m, count=1)
+open(mp, "w").write(m)
 print("Patch OK, package:", pkg)
