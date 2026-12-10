@@ -2,6 +2,15 @@ package com.example.simpledialer
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ContentProviderOperation
+import android.provider.ContactsContract
+import android.text.InputType
+import android.view.MotionEvent
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -41,6 +50,8 @@ class MainActivity : Activity() {
     private lateinit var search: EditText
     private lateinit var status: TextView
     private lateinit var adapter: BaseAdapter
+    private lateinit var fab: TextView
+    private var lastPos = -1
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -51,6 +62,16 @@ class MainActivity : Activity() {
         background = oval(color)
         layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { setMargins(dp(14), dp(6), dp(14), dp(6)) }
         setOnClickListener { click() }
+        setOnTouchListener { v, e ->
+            if (e.action == MotionEvent.ACTION_DOWN) {
+                v.animate().scaleX(0.86f).scaleY(0.86f).setStartDelay(0).setDuration(90)
+                    .setInterpolator(DecelerateInterpolator()).start()
+            } else if (e.action == MotionEvent.ACTION_UP || e.action == MotionEvent.ACTION_CANCEL) {
+                v.animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(240)
+                    .setInterpolator(OvershootInterpolator(3f)).start()
+            }
+            false
+        }
     }
 
     private fun add(s: String) { number += s; showNumber() }
@@ -58,6 +79,10 @@ class MainActivity : Activity() {
     private fun showNumber() {
         numT.text = number
         numT.textSize = if (number.length > 12) 26f else 36f
+        numT.scaleX = 1.12f
+        numT.scaleY = 1.12f
+        numT.animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(160)
+            .setInterpolator(DecelerateInterpolator()).start()
     }
 
     private fun keypad(): LinearLayout {
@@ -69,6 +94,11 @@ class MainActivity : Activity() {
                 val k = keys[r * 3 + c]
                 val b = circleBtn(k, 72, 0x22FFFFFF, 28f) { add(k) }
                 if (k == "0") b.setOnLongClickListener { add("+"); true }
+                b.alpha = 0f
+                b.scaleX = 0.5f
+                b.scaleY = 0.5f
+                b.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay((r * 3 + c) * 40L + 150L)
+                    .setDuration(350).setInterpolator(OvershootInterpolator(2f)).start()
                 row.addView(b)
             }
             col.addView(row)
@@ -102,6 +132,7 @@ class MainActivity : Activity() {
         val s = q.trim().lowercase()
         val d = q.filter { it.isDigit() }
         shown.clear()
+        lastPos = -1
         for (c in all) {
             if (s.isEmpty() || c.name.lowercase().contains(s) ||
                 (d.isNotEmpty() && c.number.filter { it.isDigit() }.contains(d))) shown.add(c)
@@ -137,9 +168,106 @@ class MainActivity : Activity() {
 
     private fun askPerms() {
         val need = listOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS,
-            Manifest.permission.READ_PHONE_STATE)
+            Manifest.permission.READ_PHONE_STATE, Manifest.permission.WRITE_CONTACTS)
             .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), 2) else loadContacts()
+    }
+
+    private fun toast(t: String) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show() }
+
+    private fun loadAccounts(): List<Pair<String?, String?>> {
+        val res = ArrayList<Pair<String?, String?>>()
+        try {
+            contentResolver.query(ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts.ACCOUNT_NAME, ContactsContract.RawContacts.ACCOUNT_TYPE),
+                ContactsContract.RawContacts.DELETED + "=0", null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val p = Pair<String?, String?>(c.getString(0), c.getString(1))
+                    if (p.first != null && p.second == "com.google" && !res.contains(p)) res.add(p)
+                }
+            }
+        } catch (e: Exception) { }
+        return res
+    }
+
+    private fun saveContact(name: String, num: String, accName: String?, accType: String?) {
+        try {
+            val ops = ArrayList<ContentProviderOperation>()
+            ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+                .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, accType)
+                .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, accName)
+                .build())
+            ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                .withValue(ContactsContract.Data.MIMETYPE,
+                    ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+                .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name)
+                .build())
+            ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                .withValue(ContactsContract.Data.MIMETYPE, Phone.CONTENT_ITEM_TYPE)
+                .withValue(Phone.NUMBER, num)
+                .withValue(Phone.TYPE, Phone.TYPE_MOBILE)
+                .build())
+            contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+            toast("Contatto salvato")
+            loadContacts()
+        } catch (e: Exception) {
+            toast("Impossibile salvare il contatto")
+        }
+    }
+
+    private fun showAddDialog(prefill: String = "") {
+        if (checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            askPerms()
+            return
+        }
+        val choices = ArrayList<Triple<String, String?, String?>>()
+        for (a in loadAccounts()) choices.add(Triple("Google · " + a.first, a.first, a.second))
+        choices.add(Triple("Solo sul telefono", null, null))
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(4))
+        }
+        val fName = EditText(this).apply {
+            hint = "Nome"; setHintTextColor(0x88FFFFFF.toInt()); setTextColor(Color.WHITE)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        val fNum = EditText(this).apply {
+            hint = "Numero"; setHintTextColor(0x88FFFFFF.toInt()); setTextColor(Color.WHITE)
+            inputType = InputType.TYPE_CLASS_PHONE
+            setText(prefill)
+        }
+        val lbl = TextView(this).apply {
+            text = "Salva in:"; textSize = 13f; setTextColor(0x99FFFFFF.toInt())
+            setPadding(0, dp(16), 0, dp(4))
+        }
+        val group = RadioGroup(this)
+        for (i in choices.indices) {
+            val rb = RadioButton(this).apply { text = choices[i].first; setTextColor(Color.WHITE); id = 1000 + i }
+            group.addView(rb)
+        }
+        group.check(1000)
+        box.addView(fName); box.addView(fNum); box.addView(lbl); box.addView(group)
+
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Nuovo contatto")
+            .setView(box)
+            .setPositiveButton("Salva") { _, _ ->
+                val n = fName.text.toString().trim()
+                val p = fNum.text.toString().trim()
+                if (n.isEmpty() || p.isEmpty()) {
+                    toast("Inserisci nome e numero")
+                } else {
+                    val sel = choices.getOrNull(group.checkedRadioButtonId - 1000)
+                    saveContact(n, p, sel?.second, sel?.third)
+                }
+            }
+            .setNegativeButton("Annulla", null)
+            .create()
+        dlg.window?.setWindowAnimations(android.R.style.Animation_Dialog)
+        dlg.show()
     }
 
     private fun call(num: String) {
@@ -154,14 +282,37 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showTab(dial: Boolean) {
-        dialerView.visibility = if (dial) View.VISIBLE else View.GONE
-        contactsView.visibility = if (dial) View.GONE else View.VISIBLE
+    private fun showTab(dial: Boolean, anim: Boolean = true) {
+        val inV: View = if (dial) dialerView else contactsView
+        val outV: View = if (dial) contactsView else dialerView
+        outV.visibility = View.GONE
+        inV.visibility = View.VISIBLE
+        if (anim) {
+            inV.alpha = 0f
+            inV.translationX = (if (dial) -dp(40) else dp(40)).toFloat()
+            inV.animate().alpha(1f).translationX(0f).setStartDelay(0).setDuration(280)
+                .setInterpolator(DecelerateInterpolator()).start()
+        } else {
+            inV.alpha = 1f
+            inV.translationX = 0f
+        }
+        if (dial) {
+            fab.visibility = View.GONE
+        } else {
+            fab.visibility = View.VISIBLE
+            if (anim) {
+                fab.scaleX = 0f
+                fab.scaleY = 0f
+                fab.animate().scaleX(1f).scaleY(1f).setStartDelay(150).setDuration(320)
+                    .setInterpolator(OvershootInterpolator(2f)).start()
+            }
+        }
         tabDial.setTextColor(if (dial) 0xFF8AF0D6.toInt() else 0x99FFFFFF.toInt())
         tabCont.setTextColor(if (dial) 0x99FFFFFF.toInt() else 0xFF8AF0D6.toInt())
     }
 
     private fun requestDialerRole() {
+        if (android.os.Build.VERSION.SDK_INT < 29) { askPerms(); return }
         try {
             val rm = getSystemService(RoleManager::class.java)
             if (rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
@@ -190,7 +341,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, dp(90))
         }
         val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        bottom.addView(circleBtn("", 72, 0x00000000, 24f) { })
+        bottom.addView(circleBtn("👤", 72, 0x22FFFFFF, 22f) { showAddDialog(number) })
         bottom.addView(circleBtn("✆", 76, 0xFF2ECC71.toInt(), 30f) { call(number) })
         val del = circleBtn("⌫", 72, 0x00000000, 26f) {
             if (number.isNotEmpty()) { number = number.dropLast(1); showNumber() }
@@ -234,6 +385,17 @@ class MainActivity : Activity() {
                 (av.background as GradientDrawable).setColor(palette[Math.abs(c.name.hashCode()) % palette.size])
                 (info.getChildAt(0) as TextView).text = c.name
                 (info.getChildAt(1) as TextView).text = c.number
+                row.animate().cancel()
+                if (i > lastPos) {
+                    lastPos = i
+                    row.alpha = 0f
+                    row.translationY = dp(28).toFloat()
+                    row.animate().alpha(1f).translationY(0f).setStartDelay(((i % 8) * 35).toLong())
+                        .setDuration(320).setInterpolator(DecelerateInterpolator()).start()
+                } else {
+                    row.alpha = 1f
+                    row.translationY = 0f
+                }
                 return row
             }
         }
@@ -249,6 +411,12 @@ class MainActivity : Activity() {
         contactsView.addView(search); contactsView.addView(status); contactsView.addView(list)
 
         frame.addView(dialerView); frame.addView(contactsView)
+        fab = circleBtn("+", 60, 0xFF2ECC71.toInt(), 30f) { showAddDialog() }
+        fab.layoutParams = FrameLayout.LayoutParams(dp(60), dp(60), Gravity.BOTTOM or Gravity.END)
+            .apply { setMargins(0, 0, dp(22), dp(22)) }
+        fab.elevation = dp(8).toFloat()
+        fab.visibility = View.GONE
+        frame.addView(fab)
 
         // Barra schede
         val tabs = LinearLayout(this).apply { setBackgroundColor(0x33000000) }
@@ -257,28 +425,4 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f); setOnClickListener { showTab(true) }
         }
         tabCont = TextView(this).apply {
-            text = "👤  Contatti"; textSize = 15f; gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f); setOnClickListener { showTab(false) }
-        }
-        tabs.addView(tabDial); tabs.addView(tabCont)
-
-        root.addView(frame); root.addView(tabs)
-        setContentView(root)
-        showTab(true)
-
-        intent?.data?.schemeSpecificPart?.let { number = it; showNumber() }
-
-        val rm = getSystemService(RoleManager::class.java)
-        if (rm.isRoleHeld(RoleManager.ROLE_DIALER)) askPerms() else requestDialerRole()
-    }
-
-    override fun onActivityResult(rc: Int, res: Int, d: Intent?) {
-        super.onActivityResult(rc, res, d)
-        askPerms()
-    }
-
-    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
-        super.onRequestPermissionsResult(rc, p, r)
-        loadContacts()
-    }
-}
+            text = "👤  Contatti"; textSize = 15f; gravity
