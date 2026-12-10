@@ -1,0 +1,276 @@
+package com.example.simpledialer
+
+import android.Manifest
+import android.app.Activity
+import android.app.role.RoleManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.provider.ContactsContract
+import android.telecom.TelecomManager
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import android.widget.Toast
+
+class Contact(val name: String, val number: String)
+
+class MainActivity : Activity() {
+    private val all = ArrayList<Contact>()
+    private val shown = ArrayList<Contact>()
+    private val palette = intArrayOf(0xFF6C63FF.toInt(), 0xFF00C9A7.toInt(), 0xFFFF7A59.toInt(),
+        0xFF4D9DE0.toInt(), 0xFFE15554.toInt(), 0xFF3BB273.toInt(), 0xFFB085F5.toInt())
+    private var number = ""
+    private lateinit var numT: TextView
+    private lateinit var dialerView: LinearLayout
+    private lateinit var contactsView: LinearLayout
+    private lateinit var tabDial: TextView
+    private lateinit var tabCont: TextView
+    private lateinit var search: EditText
+    private lateinit var status: TextView
+    private lateinit var adapter: BaseAdapter
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun oval(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+
+    private fun circleBtn(label: String, size: Int, color: Int, sp: Float, click: () -> Unit) = TextView(this).apply {
+        text = label; textSize = sp; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+        background = oval(color)
+        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { setMargins(dp(14), dp(6), dp(14), dp(6)) }
+        setOnClickListener { click() }
+    }
+
+    private fun add(s: String) { number += s; showNumber() }
+
+    private fun showNumber() {
+        numT.text = number
+        numT.textSize = if (number.length > 12) 26f else 36f
+    }
+
+    private fun keypad(): LinearLayout {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
+        for (r in 0 until 4) {
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER }
+            for (c in 0 until 3) {
+                val k = keys[r * 3 + c]
+                val b = circleBtn(k, 72, 0x22FFFFFF, 28f) { add(k) }
+                if (k == "0") b.setOnLongClickListener { add("+"); true }
+                row.addView(b)
+            }
+            col.addView(row)
+        }
+        return col
+    }
+
+    private fun newRow(): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            layoutParams = ViewGroup.LayoutParams(-1, -2)
+        }
+        val av = TextView(this).apply {
+            textSize = 20f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = oval(palette[0])
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+        }
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(14) }
+        }
+        info.addView(TextView(this).apply { textSize = 17f; setTextColor(Color.WHITE); maxLines = 1 })
+        info.addView(TextView(this).apply { textSize = 13f; setTextColor(0x99FFFFFF.toInt()); maxLines = 1 })
+        val ph = TextView(this).apply { text = "✆"; textSize = 22f; setTextColor(0xFF2ECC71.toInt()) }
+        row.addView(av); row.addView(info); row.addView(ph)
+        return row
+    }
+
+    private fun filter(q: String) {
+        val s = q.trim().lowercase()
+        val d = q.filter { it.isDigit() }
+        shown.clear()
+        for (c in all) {
+            if (s.isEmpty() || c.name.lowercase().contains(s) ||
+                (d.isNotEmpty() && c.number.filter { it.isDigit() }.contains(d))) shown.add(c)
+        }
+        adapter.notifyDataSetChanged()
+        status.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun loadContacts() {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            status.text = "Tocca qui per consentire l'accesso ai contatti"
+            status.visibility = View.VISIBLE
+            return
+        }
+        status.text = "Nessun contatto trovato"
+        Thread {
+            val list = ArrayList<Contact>()
+            val seen = HashSet<String>()
+            try {
+                val P = ContactsContract.CommonDataKinds.Phone
+                contentResolver.query(P.CONTENT_URI, arrayOf(P.DISPLAY_NAME, P.NUMBER), null, null,
+                    P.DISPLAY_NAME + " COLLATE NOCASE ASC")?.use { c ->
+                    while (c.moveToNext()) {
+                        val n = c.getString(0) ?: continue
+                        val num = c.getString(1) ?: continue
+                        val key = n + "|" + num.filter { it.isDigit() || it == '+' }
+                        if (seen.add(key)) list.add(Contact(n, num))
+                    }
+                }
+            } catch (e: Exception) { }
+            runOnUiThread { all.clear(); all.addAll(list); filter(search.text.toString()) }
+        }.start()
+    }
+
+    private fun askPerms() {
+        val need = listOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS,
+            Manifest.permission.READ_PHONE_STATE)
+            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), 2) else loadContacts()
+    }
+
+    private fun call(num: String) {
+        if (num.isBlank()) return
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            askPerms(); return
+        }
+        try {
+            getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", num, null), Bundle())
+        } catch (e: Exception) {
+            Toast.makeText(this, "Impossibile avviare la chiamata", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showTab(dial: Boolean) {
+        dialerView.visibility = if (dial) View.VISIBLE else View.GONE
+        contactsView.visibility = if (dial) View.GONE else View.VISIBLE
+        tabDial.setTextColor(if (dial) 0xFF8AF0D6.toInt() else 0x99FFFFFF.toInt())
+        tabCont.setTextColor(if (dial) 0x99FFFFFF.toInt() else 0xFF8AF0D6.toInt())
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        actionBar?.hide()
+        window.statusBarColor = 0xFF1B1F3B.toInt()
+        window.navigationBarColor = 0xFF0B0D1A.toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF1B1F3B.toInt(), 0xFF0B0D1A.toInt()))
+        }
+        val frame = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
+
+        // Tastiera
+        numT = TextView(this).apply {
+            textSize = 36f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(-1, dp(90))
+        }
+        val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        bottom.addView(circleBtn("", 72, 0x00000000, 24f) { })
+        bottom.addView(circleBtn("✆", 76, 0xFF2ECC71.toInt(), 30f) { call(number) })
+        val del = circleBtn("⌫", 72, 0x00000000, 26f) {
+            if (number.isNotEmpty()) { number = number.dropLast(1); showNumber() }
+        }
+        del.setOnLongClickListener { number = ""; showNumber(); true }
+        bottom.addView(del)
+        dialerView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+        }
+        dialerView.addView(numT); dialerView.addView(keypad()); dialerView.addView(bottom)
+
+        // Contatti
+        search = EditText(this).apply {
+            hint = "Cerca nome o numero"; setHintTextColor(0x88FFFFFF.toInt()); setTextColor(Color.WHITE)
+            textSize = 16f; maxLines = 1; isSingleLine = true
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(0x22FFFFFF) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(16), dp(16), dp(8)) }
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) { filter(s.toString()) }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { }
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { }
+            })
+        }
+        status = TextView(this).apply {
+            text = "Nessun contatto trovato"; textSize = 15f; setTextColor(0x99FFFFFF.toInt()); gravity = Gravity.CENTER
+            setPadding(dp(24), dp(40), dp(24), dp(24)); visibility = View.GONE
+            setOnClickListener { askPerms() }
+        }
+        adapter = object : BaseAdapter() {
+            override fun getCount() = shown.size
+            override fun getItem(i: Int) = shown[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, cv: View?, p: ViewGroup?): View {
+                val c = shown[i]
+                val row = (cv as? LinearLayout) ?: newRow()
+                val av = row.getChildAt(0) as TextView
+                val info = row.getChildAt(1) as LinearLayout
+                av.text = c.name.take(1).uppercase()
+                (av.background as GradientDrawable).setColor(palette[Math.abs(c.name.hashCode()) % palette.size])
+                (info.getChildAt(0) as TextView).text = c.name
+                (info.getChildAt(1) as TextView).text = c.number
+                return row
+            }
+        }
+        val list = ListView(this).apply {
+            divider = null; isFastScrollEnabled = true; this.adapter = this@MainActivity.adapter
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            setOnItemClickListener { _, _, i, _ -> call(shown[i].number) }
+        }
+        contactsView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+        }
+        contactsView.addView(search); contactsView.addView(status); contactsView.addView(list)
+
+        frame.addView(dialerView); frame.addView(contactsView)
+
+        // Barra schede
+        val tabs = LinearLayout(this).apply { setBackgroundColor(0x33000000) }
+        tabDial = TextView(this).apply {
+            text = "⌨  Tastiera"; textSize = 15f; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f); setOnClickListener { showTab(true) }
+        }
+        tabCont = TextView(this).apply {
+            text = "👤  Contatti"; textSize = 15f; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f); setOnClickListener { showTab(false) }
+        }
+        tabs.addView(tabDial); tabs.addView(tabCont)
+
+        root.addView(frame); root.addView(tabs)
+        setContentView(root)
+        showTab(true)
+
+        intent?.data?.schemeSpecificPart?.let { number = it; showNumber() }
+
+        val rm = getSystemService(RoleManager::class.java)
+        if (rm.isRoleHeld(RoleManager.ROLE_DIALER)) askPerms() else requestDialerRole()
+    }
+
+    override fun onActivityResult(rc: Int, res: Int, d: Intent?) {
+        super.onActivityResult(rc, res, d)
+        askPerms()
+    }
+
+    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
+        super.onRequestPermissionsResult(rc, p, r)
+        loadContacts()
+    }
+}
