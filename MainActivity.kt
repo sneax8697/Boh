@@ -16,6 +16,10 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.provider.ContactsContract.CommonDataKinds.StructuredName as SN
+import android.provider.ContactsContract.CommonDataKinds.Photo as PH
+import android.text.InputType
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.telecom.TelecomManager
 import android.text.Editable
@@ -28,6 +32,8 @@ import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
+typealias LP = LinearLayout.LayoutParams
+typealias FP = FrameLayout.LayoutParams
 class Contact(val name: String, val number: String)
 private class Glyph(val kind: String, val c: Int) : Drawable() {
 private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -48,35 +54,34 @@ canvas.restore()
 }
 override fun setAlpha(a: Int) { p.alpha = a }
 override fun setColorFilter(f: ColorFilter?) { p.colorFilter = f }
-@Deprecated("Deprecated in Java")
 override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 class MainActivity : Activity() {
-private lateinit var headT: TextView
-private lateinit var searchB: View
-private var photo: ByteArray? = null
-private var photoView: ImageView? = null
-private val all = ArrayList<Contact>()
-private val shown = ArrayList<Contact>()
-private var number = ""
-private var tone: ToneGenerator? = null
-private lateinit var numT: TextView
-private lateinit var dialerView: LinearLayout
-private lateinit var contactsView: LinearLayout
-private lateinit var tabDial: TextView
-private lateinit var tabCont: TextView
-private lateinit var search: EditText
-private lateinit var status: TextView
-private lateinit var adapter: BaseAdapter
-private lateinit var fab: ImageView
+lateinit var headT: TextView
+lateinit var searchB: View
+var photo: ByteArray? = null
+var photoView: ImageView? = null
+val all = ArrayList<Contact>()
+val shown = ArrayList<Contact>()
+var number = ""
+var tone: ToneGenerator? = null
+lateinit var numT: TextView
+lateinit var dialerView: LinearLayout
+lateinit var contactsView: LinearLayout
+lateinit var tabDial: TextView
+lateinit var tabCont: TextView
+lateinit var search: EditText
+lateinit var status: TextView
+lateinit var adapter: BaseAdapter
+lateinit var fab: ImageView
 fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 fun toast(t: String) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show() }
-private fun testo() = if (dark()) Color.WHITE else Color.BLACK
-private fun press(i: Int, key: String) {
+fun testo() = if (dark()) Color.WHITE else Color.BLACK
+fun press(i: Int, key: String) {
 number += key; numT.text = number
 tone?.startTone(i, 120)
 }
-private fun keypad(): LinearLayout {
+fun keypad(): LinearLayout {
 val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
 val tones = intArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 11)
@@ -87,7 +92,7 @@ val i = r * 3 + c
 val b = TextView(this).apply {
 text = keys[i]; textSize = 28f; gravity = Gravity.CENTER; setTextColor(testo())
 background = circle(surface())
-layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply { setMargins(dp(14), dp(6), dp(14), dp(6)) }
+layoutParams = LP(dp(72), dp(72)).apply { setMargins(dp(14), dp(6), dp(14), dp(6)) }
 setOnClickListener { press(tones[i], keys[i]) }
 if (keys[i] == "0") setOnLongClickListener { press(0, "+"); true }
 }
@@ -97,7 +102,7 @@ col.addView(row)
 }
 return col
 }
-private fun newRow(): LinearLayout {
+fun newRow(): LinearLayout {
 val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), dp(12), dp(8)) }
 val av = TextView(this).apply {
 textSize = 19f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(testo())
@@ -107,12 +112,12 @@ val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 info.addView(TextView(this).apply { textSize = 17f; setTextColor(testo()); maxLines = 1 })
 info.addView(TextView(this).apply { textSize = 13f; setTextColor(muted()); maxLines = 1 })
 val ph = iconView("phone", lime(), 12).apply { isFocusable = false }
-row.addView(av, LinearLayout.LayoutParams(dp(46), dp(46)))
-row.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(14) })
-row.addView(ph, LinearLayout.LayoutParams(dp(48), dp(48)))
+row.addView(av, LP(dp(46), dp(46)))
+row.addView(info, LP(0, -2, 1f).apply { leftMargin = dp(14) })
+row.addView(ph, LP(dp(48), dp(48)))
 return row
 }
-private fun filter(q: String) {
+fun filter(q: String) {
 val s = q.trim().lowercase()
 val d = q.filter { it.isDigit() }
 shown.clear()
@@ -159,7 +164,7 @@ try {
 getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", num, null), Bundle())
 } catch (e: Exception) { toast("Impossibile avviare la chiamata") }
 }
-private fun showTab(dial: Boolean) {
+fun showTab(dial: Boolean) {
 dialerView.visibility = if (dial) View.VISIBLE else View.GONE
 contactsView.visibility = if (dial) View.GONE else View.VISIBLE
 fab.visibility = contactsView.visibility
@@ -173,9 +178,9 @@ v.animate().alpha(1f).translationX(0f).setDuration(240).start()
 tabDial.setTextColor(if (dial) lime() else muted())
 tabCont.setTextColor(if (dial) muted() else lime())
 }
-private var dx0 = 0f
-private var dy0 = 0f
-private fun hideSearch() {
+var dx0 = 0f
+var dy0 = 0f
+fun hideSearch() {
 val im = getSystemService(InputMethodManager::class.java)
 im.hideSoftInputFromWindow(search.windowToken, 0)
 search.clearFocus(); search.visibility = View.GONE
@@ -209,9 +214,9 @@ setOnClickListener { number = number.dropLast(1); numT.text = number }
 setOnLongClickListener { number = ""; numT.text = number; true }
 }
 for (v in listOf(add, go, del))
-bottom.addView(v, LinearLayout.LayoutParams(dp(72), dp(72)).apply { setMargins(dp(14), dp(6), dp(14), dp(6)) })
+bottom.addView(v, LP(dp(72), dp(72)).apply { setMargins(dp(14), dp(6), dp(14), dp(6)) })
 dialerView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-dialerView.addView(numT, LinearLayout.LayoutParams(-1, dp(90))); dialerView.addView(keypad()); dialerView.addView(bottom)
+dialerView.addView(numT, LP(-1, dp(90))); dialerView.addView(keypad()); dialerView.addView(bottom)
 search = EditText(this).apply {
 hint = "Cerca nome o numero"; setHintTextColor(muted()); setTextColor(testo())
 textSize = 16f; isSingleLine = true; background = pill(surface())
@@ -236,8 +241,8 @@ if (search.visibility == View.VISIBLE) { search.setText(""); search.visibility =
 else { search.visibility = View.VISIBLE; search.requestFocus() }
 }
 }
-header.addView(headT, LinearLayout.LayoutParams(0, -2, 1f))
-header.addView(searchB, LinearLayout.LayoutParams(dp(30), dp(30)))
+header.addView(headT, LP(0, -2, 1f))
+header.addView(searchB, LP(dp(30), dp(30)))
 status = TextView(this).apply {
 textSize = 15f; setTextColor(muted()); gravity = Gravity.CENTER
 setPadding(dp(24), dp(40), dp(24), dp(24)); visibility = View.GONE
@@ -263,24 +268,24 @@ divider = null; isFastScrollEnabled = true; this.adapter = this@MainActivity.ada
 setOnItemClickListener { _, _, i, _ -> showCard(shown[i]) }
 }
 contactsView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-contactsView.addView(search, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(16), dp(16), dp(8)) })
-contactsView.addView(status); contactsView.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+contactsView.addView(search, LP(-1, -2).apply { setMargins(dp(16), dp(16), dp(16), dp(8)) })
+contactsView.addView(status); contactsView.addView(list, LP(-1, 0, 1f))
 frame.addView(dialerView); frame.addView(contactsView)
 fab = iconView("plus", bg(), 16).apply {
 background = circle(lime()); elevation = dp(6).toFloat(); setOnClickListener { newContact() }
 }
-frame.addView(fab, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.BOTTOM or Gravity.END)
+frame.addView(fab, FP(dp(60), dp(60), Gravity.BOTTOM or Gravity.END)
 .apply { setMargins(0, 0, dp(22), dp(22)) })
 val tabs = LinearLayout(this)
 tabDial = TextView(this).apply { text = "Tastiera"; gravity = Gravity.CENTER; setOnClickListener { showTab(true) } }
 tabCont = TextView(this).apply { text = "Contatti"; gravity = Gravity.CENTER; setOnClickListener { showTab(false) } }
-for (t in listOf(tabDial, tabCont)) tabs.addView(t, LinearLayout.LayoutParams(0, dp(56), 1f))
+for (t in listOf(tabDial, tabCont)) tabs.addView(t, LP(0, dp(56), 1f))
 root.addView(header)
-root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f)); root.addView(tabs)
+root.addView(frame, LP(-1, 0, 1f)); root.addView(tabs)
 setContentView(root)
 showTab(true)
 intent?.data?.schemeSpecificPart?.let { number = it; numT.text = it }
-if (android.os.Build.VERSION.SDK_INT >= 29) {
+if (Build.VERSION.SDK_INT >= 29) {
 val rm = getSystemService(RoleManager::class.java)
 if (rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER))
 startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), 1)
@@ -296,7 +301,7 @@ override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArr
 super.onRequestPermissionsResult(rc, p, r)
 loadContacts()
 }
-private fun setPhoto(uri: Uri) {
+fun setPhoto(uri: Uri) {
 try {
 val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
 contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
@@ -312,7 +317,7 @@ photo = out.toByteArray()
 photoView?.setImageBitmap(small)
 } catch (e: Exception) { toast("Impossibile caricare la foto") }
 }
-private fun places(): List<Triple<String, String?, Int?>> {
+fun places(): List<Triple<String, String?, Int?>> {
 val res = ArrayList<Triple<String, String?, Int?>>()
 val names = LinkedHashSet<String>()
 for (uri in listOf(ContactsContract.Settings.CONTENT_URI, ContactsContract.RawContacts.CONTENT_URI)) {
@@ -331,11 +336,11 @@ res.add(Triple("SIM ${it.simSlotIndex + 1} · ${it.displayName}", null, it.subsc
 } catch (e: SecurityException) { }
 return res
 }
-private fun save(first: String, last: String, num: String, account: String?, sim: Int?): Boolean = try {
+fun save(first: String, last: String, num: String, account: String?, sim: Int?): Boolean = try {
 if (sim != null) {
 val v = ContentValues()
 val full = "$first $last".trim()
-val uri = if (android.os.Build.VERSION.SDK_INT >= 31) {
+val uri = if (Build.VERSION.SDK_INT >= 31) {
 v.put("name", full); v.put("phone_number", num)
 Uri.parse("content://com.android.simphonebook/subid/$sim/adn")
 } else {
@@ -350,20 +355,20 @@ ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_
 .withValue("account_name", account).build())
 fun data(mime: String) = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
 .withValueBackReference("raw_contact_id", 0).withValue("mimetype", mime)
-ops.add(data(ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
-.withValue(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, first)
-.withValue(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME, last).build())
+ops.add(data(SN.CONTENT_ITEM_TYPE)
+.withValue(SN.GIVEN_NAME, first)
+.withValue(SN.FAMILY_NAME, last).build())
 ops.add(data(Phone.CONTENT_ITEM_TYPE).withValue(Phone.NUMBER, num)
 .withValue(Phone.TYPE, Phone.TYPE_MOBILE).build())
 photo?.let {
-ops.add(data(ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE)
-.withValue(ContactsContract.CommonDataKinds.Photo.PHOTO, it).build())
+ops.add(data(PH.CONTENT_ITEM_TYPE)
+.withValue(PH.PHOTO, it).build())
 }
 contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
 true
 }
 } catch (e: Exception) { false }
-private fun newContact(prefill: String = "") {
+fun newContact(prefill: String = "") {
 if (checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
 toast("Consenti l'accesso ai contatti e riprova"); askPerms(); return
 }
@@ -393,26 +398,26 @@ override fun getOutline(v: View, o: Outline) { o.setOval(0, 0, v.width, v.height
 clipToOutline = true
 }
 photoView = pic
-pick.addView(pic, FrameLayout.LayoutParams(dp(140), dp(140)))
+pick.addView(pic, FP(dp(140), dp(140)))
 pick.addView(iconView("plus", Color.BLACK, 8).apply { background = circle(lime()) },
-FrameLayout.LayoutParams(dp(42), dp(42), Gravity.BOTTOM or Gravity.END))
-page.addView(pick, LinearLayout.LayoutParams(dp(146), dp(146)).apply {
+FP(dp(42), dp(42), Gravity.BOTTOM or Gravity.END))
+page.addView(pick, LP(dp(146), dp(146)).apply {
 gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(28), 0, dp(24)) })
 fun row(name: String, v: View) {
 val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
 line.addView(TextView(this).apply { text = name; textSize = 18f; setTextColor(testo()) },
-LinearLayout.LayoutParams(dp(96), -2))
-line.addView(v, LinearLayout.LayoutParams(0, -2, 1f))
-page.addView(line, LinearLayout.LayoutParams(-1, dp(56)))
+LP(dp(96), -2))
+line.addView(v, LP(0, -2, 1f))
+page.addView(line, LP(-1, dp(56)))
 }
 fun field(type: Int) = EditText(this).apply {
 inputType = type; setTextColor(testo())
 backgroundTintList = android.content.res.ColorStateList.valueOf(testo())
 }
-val words = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+val words = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
 val first = field(words)
 val last = field(words)
-val num = field(android.text.InputType.TYPE_CLASS_PHONE).apply { setText(prefill) }
+val num = field(InputType.TYPE_CLASS_PHONE).apply { setText(prefill) }
 row("Nome", first); row("Cognome", last); row("Numero", num)
 val list = places()
 var chosen = list[0]
@@ -427,7 +432,7 @@ chosen = list[i]; dest.text = chosen.first + "  ▾"
 }.show()
 }
 row("Salva in", dest)
-page.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+page.addView(View(this), LP(1, 0, 1f))
 val ok = TextView(this).apply {
 text = "Salva"; textSize = 20f; setTextColor(Color.BLACK); gravity = Gravity.CENTER
 background = pill(lime())
@@ -442,5 +447,19 @@ closeIt(); loadContacts()
 } else toast("Impossibile salvare qui")
 }
 }
-page.addView(ok, LinearLayout.LayoutParams(dp(160), dp(52)).apply { gravity = Gravity.END })
-dlg.setContentV
+page.addView(ok, LP(dp(160), dp(52)).apply { gravity = Gravity.END })
+dlg.setContentView(page)
+dlg.window?.apply { setLayout(-1, -1); statusBarColor = bg(); navigationBarColor = bg()
+setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)) }
+closeIt = {
+getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(page.windowToken, 0)
+page.animate().alpha(0f).translationY(dp(56).toFloat()).setDuration(200)
+.withEndAction { dlg.dismiss() }.start()
+}
+page.alpha = 0f; page.translationY = dp(56).toFloat()
+dlg.show()
+page.animate().alpha(1f).translationY(0f).setDuration(280).start()
+}
+}
+
+
