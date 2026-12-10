@@ -15,6 +15,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.ContactsContract.PhoneLookup
 import android.telecom.Call
 import android.telecom.CallAudioState
@@ -47,20 +50,44 @@ class MyInCallService : InCallService() {
     private var ringtone: Ringtone? = null
 
     private val ringCb = object : Call.Callback() {
-        override fun onStateChanged(c: Call, s: Int) { if (s != Call.STATE_RINGING) stopRing() }
+        override fun onStateChanged(c: Call, s: Int) { if (s != Call.STATE_RINGING) stopRing(); proximity() }
     }
+
+    private val prox by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "dialer:prox")
+    }
+
+    // schermo spento vicino all'orecchio, tranne in vivavoce
+    private fun proximity() {
+        try {
+            val talking = calls.any { it.state == Call.STATE_CONNECTING || it.state == Call.STATE_DIALING ||
+                it.state == Call.STATE_ACTIVE }
+            val need = talking && callAudioState?.route != CallAudioState.ROUTE_SPEAKER
+            if (need && !prox.isHeld) prox.acquire()
+            else if (!need && prox.isHeld) prox.release()
+        } catch (e: Exception) { }
+    }
+
+    override fun onCallAudioStateChanged(audioState: CallAudioState?) { proximity() }
+
+    override fun onSilenceRinger() { stopRing() }
 
     private fun startRing() {
         try {
             val am = getSystemService(AudioManager::class.java)
-            if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
             stopRing()
-            val r = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
-                ?: return
-            r.audioAttributes = AudioAttributes.Builder()
+            if (am.ringerMode == AudioManager.RINGER_MODE_SILENT) return
+            val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
+            getSystemService(Vibrator::class.java)
+                .vibrate(VibrationEffect.createWaveform(longArrayOf(0, 1000, 1000), 0), attrs)
+            if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+            val r = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                ?: return
+            r.audioAttributes = attrs
             if (android.os.Build.VERSION.SDK_INT >= 28) r.isLooping = true
             r.play()
             ringtone = r
@@ -70,16 +97,16 @@ class MyInCallService : InCallService() {
     private fun stopRing() {
         try { ringtone?.stop() } catch (e: Exception) { }
         ringtone = null
+        try { getSystemService(Vibrator::class.java).cancel() } catch (e: Exception) { }
     }
 
     override fun onCreate() { super.onCreate(); CallManager.service = this }
 
     override fun onCallAdded(call: Call) {
         CallManager.set(call)
-        if (call.state == Call.STATE_RINGING) {
-            call.registerCallback(ringCb)
-            startRing()
-        }
+        call.registerCallback(ringCb)
+        if (call.state == Call.STATE_RINGING) startRing()
+        proximity()
         startActivity(Intent(this, InCallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -89,9 +116,14 @@ class MyInCallService : InCallService() {
         val other = calls.firstOrNull { it != call }
         CallManager.set(other)
         if (other?.state == Call.STATE_HOLDING) other.unhold()
+        proximity()
     }
 
-    override fun onDestroy() { stopRing(); super.onDestroy() }
+    override fun onDestroy() {
+        stopRing()
+        try { if (prox.isHeld) prox.release() } catch (e: Exception) { }
+        super.onDestroy()
+    }
 }
 
 private class CallIcon(val kind: String, c: Int) : Drawable() {
